@@ -21,7 +21,7 @@ npm run build
 The `dist/` folder is what you submit. Zip it:
 ```bash
 cd /Users/adhamtarek/Downloads/Spokn
-zip -r spokn-2.4.0.zip dist/ --exclude "*/.DS_Store"
+zip -r spokn-2.4.1.zip dist/ --exclude "*/.DS_Store"
 ```
 
 ### 2. Store listing assets
@@ -163,11 +163,11 @@ https://github.com/adham618/Spokn
 If Spokn saves you time or makes your day easier:
 https://ko-fi.com/adham_tarek
 
-**Version:** 2.4.0 | **License:** Free, MIT
+**Version:** 2.4.1 | **License:** Free, MIT
 
 ---
 
-## Changelog (v2.4.0)
+## Changelog (v2.4.1)
 
 ### New Features
 - **AI Voices Delay Banner** — Added dismissible info banner in popup and reader pages
@@ -239,7 +239,7 @@ https://ko-fi.com/adham_tarek
 
 ### Step 2 — Create a new item
 1. Click **Add new item**
-2. Upload `spokn-2.4.0.zip`
+2. Upload `spokn-2.4.1.zip`
 3. Chrome will validate the manifest and show any errors
 
 ### Step 3 — Fill in store listing

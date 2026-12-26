@@ -260,7 +260,8 @@ function buildToolbarState(): ToolbarState {
     siteDomain: getSiteDomain(),
     siteSettingsCache,
     aiVoicesCollapsed: true,
-    aiVoicesDismissed: false,
+    aiVoicesDismissed: toolbar?.getDismissedState() ?? false,
+    aiDownloadCardDismissed: toolbar?.getDownloadCardDismissedState() ?? false,
   };
 }
 

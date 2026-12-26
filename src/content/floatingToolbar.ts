@@ -60,6 +60,7 @@ export interface ToolbarState {
   siteSettingsCache: Record<string, { voiceName: string; rate: number; autoScroll: boolean; sleepTimerMinutes: number }>;
   aiVoicesCollapsed: boolean;
   aiVoicesDismissed: boolean;
+  aiDownloadCardDismissed: boolean;
 }
 
 // ─── SVG icon library ─────────────────────────────────────────────────────────
@@ -117,7 +118,6 @@ export class FloatingToolbar {
 
   private static readonly POS_KEY = 'spokn-toolbar-pos';
   private static readonly AI_VOICES_COLLAPSED_KEY = 'spokn-ai-voices-collapsed';
-  private static readonly AI_VOICES_DISMISSED_KEY = 'spokn-ai-voices-dismissed';
 
   // Fix #11 — CSS is computed once and reused across all render() calls
   private static readonly STATIC_CSS: string = FloatingToolbar.buildCSS();
@@ -140,9 +140,28 @@ export class FloatingToolbar {
   mount(): void {
     if (this.host) return;
 
-    // Load AI voices state before rendering
     this.st.aiVoicesCollapsed = this.loadAIVoicesCollapsed();
-    this.st.aiVoicesDismissed = this.loadAIVoicesDismissed();
+    // Read both dismissed states from sync storage before rendering
+    chrome.storage.sync.get(['aiVoicesDismissed', 'aiDownloadCardDismissed'], (res) => {
+      this.st.aiVoicesDismissed = res.aiVoicesDismissed === true;
+      this.st.aiDownloadCardDismissed = res.aiDownloadCardDismissed === true;
+      this.doMount();
+    });
+  }
+
+  private doMount(): void {
+    // Listen for dismissed state changes from other tabs
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName !== 'sync') return;
+      if (changes.aiVoicesDismissed) {
+        this.st.aiVoicesDismissed = changes.aiVoicesDismissed.newValue ?? false;
+        this.renderVoiceList();
+      }
+      if (changes.aiDownloadCardDismissed) {
+        this.st.aiDownloadCardDismissed = changes.aiDownloadCardDismissed.newValue ?? false;
+        this.renderVoiceList();
+      }
+    });
 
     // Sync AI model state and re-render voice list when model becomes ready
     this.aiModelReady = isAIModelReady();
@@ -206,6 +225,8 @@ export class FloatingToolbar {
   }
 
   isVisible(): boolean { return this.host !== null; }
+  getDismissedState(): boolean { return this.st.aiVoicesDismissed; }
+  getDownloadCardDismissedState(): boolean { return this.st.aiDownloadCardDismissed; }
 
   private renderSiteBtn(wrap: HTMLElement): void {
     wrap.querySelectorAll('.site-settings-btn').forEach(b => b.remove());
@@ -936,8 +957,10 @@ export class FloatingToolbar {
     s.getElementById('spokn-reset-btn')?.addEventListener('click', () => {
       if (window.confirm('Reset all settings to defaults?')) {
         this.st.aiVoicesDismissed = false;
+        this.st.aiDownloadCardDismissed = false;
         this.st.aiVoicesCollapsed = true;
         this.saveAIVoicesDismissed(false);
+        this.saveAIDownloadCardDismissed(false);
         this.saveAIVoicesCollapsed(true);
         this.cb.onReset();
       }
@@ -1251,7 +1274,7 @@ export class FloatingToolbar {
     if (neuralMatched.length > 0) {
       if (!this.aiModelReady) {
         // Don't render download card if dismissed
-        if (!this.st.aiVoicesDismissed) {
+        if (!this.st.aiDownloadCardDismissed) {
           container.appendChild(this.buildDownloadCard());
         }
       } else {
@@ -1611,10 +1634,10 @@ export class FloatingToolbar {
 
     closeBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.st.aiVoicesDismissed = true;
-      this.saveAIVoicesDismissed(true);
+      this.st.aiDownloadCardDismissed = true;
+      this.saveAIDownloadCardDismissed(true);
       this.renderVoiceList();
-      this.showToast('AI voices dismissed — reset to show again');
+      this.showToast('AI download card dismissed — reset to show again');
     });
 
     btn.addEventListener('click', () => {
@@ -1805,15 +1828,11 @@ export class FloatingToolbar {
   }
 
   private saveAIVoicesDismissed(dismissed: boolean): void {
-    try { localStorage.setItem(FloatingToolbar.AI_VOICES_DISMISSED_KEY, String(dismissed)); } catch { /* ignore */ }
+    chrome.storage.sync.set({ aiVoicesDismissed: dismissed }).catch(() => {});
   }
 
-  private loadAIVoicesDismissed(): boolean {
-    try {
-      const val = localStorage.getItem(FloatingToolbar.AI_VOICES_DISMISSED_KEY);
-      return val === 'true';
-    } catch { /* ignore */ }
-    return false; // default: not dismissed
+  private saveAIDownloadCardDismissed(dismissed: boolean): void {
+    chrome.storage.sync.set({ aiDownloadCardDismissed: dismissed }).catch(() => {});
   }
 
   // ─── Slider helpers ───────────────────────────────────────────────────────────

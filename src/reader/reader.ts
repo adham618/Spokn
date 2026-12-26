@@ -1575,7 +1575,7 @@ function renderVoiceList(): void {
     if (neuralMatched.length > 0) {
       if (!isAIModelReady()) {
         // Show download card only if not dismissed
-        if (!readerAIVoicesDismissed) {
+        if (!readerAIDownloadCardDismissed) {
           c.appendChild(buildReaderDownloadCard());
         }
       } else {
@@ -1843,10 +1843,10 @@ function buildReaderDownloadCard(): HTMLElement {
 
   closeBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    readerAIVoicesDismissed = true;
-    saveReaderAIVoicesDismissed(true);
+    readerAIDownloadCardDismissed = true;
+    chrome.storage.sync.set({ aiDownloadCardDismissed: true }).catch(() => {});
     renderVoiceList();
-    showToast('AI voices dismissed — reset to show again');
+    showToast('AI download card dismissed — reset to show again');
   });
 
   btn.addEventListener('click', () => {
@@ -1909,7 +1909,7 @@ function populateVoices(): void {
     allVoices = raw.filter(v => { if (seen.has(v.name)) return false; seen.add(v.name); return true; });
   }
   if (selectedVoice && (isNeuralVoiceId(selectedVoice) || allVoices.some(v => v.name === selectedVoice))) {
-    renderVoiceList();
+    if (readerAIVoicesReady) renderVoiceList();
   } else if (!selectedVoice) {
     const pref = allVoices.find(v => v.lang.startsWith('en') && v.localService) ?? allVoices.find(v => v.lang.startsWith('en')) ?? allVoices[0];
     if (pref) {
@@ -1917,7 +1917,7 @@ function populateVoices(): void {
       chrome.storage.sync.set({ voiceName: pref.name }).catch(() => {});
     }
   }
-  renderVoiceList();
+  if (readerAIVoicesReady) renderVoiceList();
   const link = document.getElementById('voice-help-link') as HTMLAnchorElement | null;
   if (link) {
     const ua = navigator.userAgent.toLowerCase();
@@ -2087,8 +2087,10 @@ async function resetAllSettings(): Promise<void> {
   setStatus('Paste text or load a PDF, DOCX, or TXT to get started');
   // Reset AI voices state
   readerAIVoicesDismissed = false;
+  readerAIDownloadCardDismissed = false;
   readerAIVoicesCollapsed = true;
   saveReaderAIVoicesDismissed(false);
+  chrome.storage.sync.set({ aiDownloadCardDismissed: false }).catch(() => {});
   saveReaderAIVoicesCollapsed(true);
   await applySettings({ ...DEFAULT_SETTINGS });
   renderVoiceList();
@@ -2150,17 +2152,51 @@ const STORE_URL = import.meta.env.VITE_STORE_URL as string ?? 'https://chromeweb
 
 // ── Reader AI voices state (persist like in floating toolbar) ──
 const READER_AI_VOICES_COLLAPSED_KEY = 'spokn-reader-ai-voices-collapsed';
-const READER_AI_VOICES_DISMISSED_KEY = 'spokn-reader-ai-voices-dismissed';
 
 let readerAIVoicesCollapsed = localStorage.getItem(READER_AI_VOICES_COLLAPSED_KEY) === 'true' ? true : true;
-let readerAIVoicesDismissed = localStorage.getItem(READER_AI_VOICES_DISMISSED_KEY) === 'true' ? true : false;
+let readerAIVoicesDismissed = false;
+let readerAIDownloadCardDismissed = false;
+let readerAIVoicesReady = false;
+
+// Load dismissed states from sync storage before any rendering
+chrome.storage.sync.get(['aiVoicesDismissed', 'aiDownloadCardDismissed'], (res) => {
+  readerAIVoicesDismissed = res.aiVoicesDismissed === true;
+  readerAIDownloadCardDismissed = res.aiDownloadCardDismissed === true;
+  readerAIVoicesReady = true;
+
+  // Hide the delay banner if already dismissed
+  if (readerAIVoicesDismissed) {
+    const banner = document.getElementById('ai-voices-banner-wrapper');
+    if (banner) banner.remove();
+  }
+
+  // Trigger initial voice list render if voices are already loaded
+  if (speechSynthesis.getVoices().length > 0) {
+    renderVoiceList();
+  }
+});
+
+// Keep in sync when another tab changes it
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'sync') return;
+  if (changes.aiVoicesDismissed) {
+    readerAIVoicesDismissed = changes.aiVoicesDismissed.newValue ?? false;
+    const banner = document.getElementById('ai-voices-banner-wrapper');
+    if (readerAIVoicesDismissed && banner) banner.remove();
+    renderVoiceList();
+  }
+  if (changes.aiDownloadCardDismissed) {
+    readerAIDownloadCardDismissed = changes.aiDownloadCardDismissed.newValue ?? false;
+    renderVoiceList();
+  }
+});
 
 function saveReaderAIVoicesCollapsed(collapsed: boolean): void {
   try { localStorage.setItem(READER_AI_VOICES_COLLAPSED_KEY, String(collapsed)); } catch {}
 }
 
 function saveReaderAIVoicesDismissed(dismissed: boolean): void {
-  try { localStorage.setItem(READER_AI_VOICES_DISMISSED_KEY, String(dismissed)); } catch {}
+  chrome.storage.sync.set({ aiVoicesDismissed: dismissed }).catch(() => {});
 }
 
 function shareExtension(): void {
